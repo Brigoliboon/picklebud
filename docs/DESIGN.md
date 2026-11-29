@@ -46,7 +46,7 @@ Firestore, authentication, match history and dispute review in the earlier plan 
 | `analysis.py` (199 lines) | `AnalysisEngine`: loads models, detects/orders corners, confirms calibration, runs per-frame analysis and annotation. |
 | `detector.py` (116 lines) | `Detection` dataclass and `YoloDetector`: generic YOLOv8-style ONNX detector with letterbox, NMS and coordinate rescaling. |
 | `ball_tracker.py` (210 lines) | `BallTracker` trajectory state machine, `bounce_near_boundary()` polygon gate and exit detection. |
-| `assets/model/*.onnx` | Four model files; production loads `court_detection-v1.onnx` and `ball_tracker-v2.onnx`. |
+| `assets/model/*.onnx` | Four released model files; active versions are selected by `PICKLEBUD_COURT_MODEL` / `PICKLEBUD_BALL_MODEL`, defaulting to `court_detection-v1.onnx` and `ball_tracker-v2.onnx`. See [MODELS.md](MODELS.md). |
 | `launch_sidecar.sh` | Kills any previous uvicorn, starts the sidecar detached on 8790, logs to `/tmp/uvicorn.log`, polls `/health`. |
 | `tests/` | Four pytest modules plus POC helpers (`kalman_filter.py`, `yolo_detector.py`, two viewers and a CLI). |
 

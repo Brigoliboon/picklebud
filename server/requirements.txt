@@ -3,3 +3,6 @@ onnxruntime>=1.28
 opencv-python>=4.10
 fastapi>=0.110
 uvicorn[standard]>=0.29
+pydantic>=2.0
+pytest>=9.0
+httpx>=0.28

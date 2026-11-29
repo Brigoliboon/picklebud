@@ -72,3 +72,4 @@ Commit messages, if commits are requested: conventional prefixes (`feat:`, `fix:
 - Don't commit secrets, generated files, personal footage or the local sample videos under `server/`.
 - Don't turn boundary bookmarks into automated line calls.
 - Don't add ML super-resolution or simultaneous dual-stream analysis without approval.
+- Don't hardcode model filenames outside `analysis.py`; use the version env vars and keep the manifest in sync.

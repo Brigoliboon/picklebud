@@ -102,6 +102,7 @@ The Flutter integration test needs a running sidecar and currently uses a sample
 | [LOCAL_DEV.md](docs/LOCAL_DEV.md) | Set up the sidecar and app, run the tests, known environment issues |
 | [API_GUIDE.md](docs/API_GUIDE.md) | `curl` examples for every REST route and the frame-stream protocol |
 | [USER_GUIDE.md](docs/USER_GUIDE.md) | Referee guide to sources, calibration, preview, live feed and timeline |
+| [MODELS.md](docs/MODELS.md) | ONNX model versions, how to switch them, and how to add a new export |
 | [REQUIREMENTS.md](REQUIREMENTS.md) | Requirements, scope, privacy and open questions |
 | [IMPLEMENTATION.md](IMPLEMENTATION.md) | Checkpoints and progress |
 | [CHANGELOG.md](CHANGELOG.md) | Notable changes |
