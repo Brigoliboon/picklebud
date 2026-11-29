@@ -1,0 +1,31 @@
+# Python / sidecar
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Large local video fixtures (needed by tests, not committed)
+server/*.mp4
+server/*.mov
+server/*.avi
+server/*.mkv
+server/*.webm
+server/*.m4v
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+build/
+coverage/
+*.iml
+.idea/
+
+# Local environment and editor files
+.DS_Store
+*.log
+**/local.properties
+**/.gradle/
+**/Flutter/ephemeral/
