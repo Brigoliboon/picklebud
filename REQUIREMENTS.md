@@ -146,6 +146,7 @@ No named routes or `Navigator.push` calls exist; the planned screens will need n
 - NFR-6 (planned): Local frame retention must be bounded so a long match or tournament day cannot fill the disk.
 - NFR-7 (planned): Enhancement uses classical OpenCV operations only, adds no model dependency, and is invoked only from an explicit zoomed review request.
 - NFR-8 (planned): With two cameras, only the active one is analyzed at a time so CPU cost stays close to the single-camera case.
+- NFR-9: Released ONNX models are explicitly versioned and selectable by environment variable; the file inventory, hashes and defaults are recorded in the model manifest.
 
 ## 12. Known constraints and risks
 
@@ -174,6 +175,7 @@ No named routes or `Navigator.push` calls exist; the planned screens will need n
 Newest first.
 
 ### 2026-11-30
+- Owner confirmed they train and improve both models. Added NFR-9: versioned, selectable model files with a manifest; only released exports are committed.
 - Owner clarified the review flow: normal play only flags events; the flag is shown as a yellow bounce or red exit marker on the app timeline with a review timeframe. Preprocessing, image enhancement and zoom happen only when the referee explicitly asks for a zoomed review (FR-25, FR-26).
 - Owner approved a switchable active camera for the two-camera requirement: both captures are managed by the sidecar but one is analyzed at a time, with `camera_id` on frames and events (FR-27). Enhancement is classical OpenCV only; no super-resolution model (NFR-7).
 - Documentation rebuilt from the SignalScape root-doc template: this file, `IMPLEMENTATION.md`, `README.md`, `CHANGELOG.md`, `AGENTS.md` and the `docs/` guides.

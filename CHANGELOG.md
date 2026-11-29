@@ -8,6 +8,10 @@ Notable changes to PickleBud, newest first. No release has been tagged yet.
 - Added FR-25 to FR-27 and C-9: flagged timeframes tied to the existing yellow/red timeline markers, review-only classical-OpenCV preprocessing/enhancement and zoom, and two cameras with a switchable active source.
 - Clarified that a normal run only flags events; zoom and enhancement are triggered explicitly by the referee, never automatically.
 
+### Models (2026-11-30)
+- Added version selection for the ONNX models via `PICKLEBUD_COURT_MODEL` and `PICKLEBUD_BALL_MODEL`, with the previous files kept as defaults.
+- Added `server/assets/model/MANIFEST.md` and `docs/MODELS.md` describing the released exports, hashes and how to add a new version.
+
 ### Repo (2026-11-30)
 - Consolidated the two former sub-repos into one git repo at the monorepo root. Nested `.git` directories and their remotes are gone; no remote is configured yet.
 - Added a root `.gitignore`. The local sample videos stay on disk for tests but are no longer tracked.

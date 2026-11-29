@@ -30,7 +30,9 @@ tail -f /tmp/uvicorn.log
 
 The script kills any previous `uvicorn main:app`, starts a new one on `127.0.0.1:8790`, and polls `/health`. Stop it with `pkill -f "uvicorn main:app"`.
 
-`requirements.txt` uses minimum versions: `numpy>=2.0`, `onnxruntime>=1.28`, `opencv-python>=4.10`, `fastapi>=0.110`, `uvicorn[standard]>=0.29`.
+`requirements.txt` uses minimum versions: `numpy>=2.0`, `onnxruntime>=1.28`, `opencv-python>=4.10`, `fastapi>=0.110`, `uvicorn[standard]>=0.29`, `pydantic>=2.0`, `pytest>=9.0`, `httpx>=0.28`. The last two are needed by the pytest suite through `fastapi.testclient`.
+
+To test another model export, set `PICKLEBUD_COURT_MODEL` or `PICKLEBUD_BALL_MODEL` before starting the sidecar. Defaults and the file inventory are in [MODELS.md](MODELS.md).
 
 ## Flutter app
 

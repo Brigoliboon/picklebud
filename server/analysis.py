@@ -8,6 +8,7 @@ JSON payload shape the frontend consumes (see IMPLEMENTATION.md §5.6).
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Sequence
 
@@ -18,6 +19,20 @@ from ball_tracker import BallTracker, bounce_near_boundary
 from detector import Detection, YoloDetector
 
 MODEL_DIR = Path(__file__).resolve().parent / "assets" / "model"
+COURT_MODEL_ENV = "PICKLEBUD_COURT_MODEL"
+BALL_MODEL_ENV = "PICKLEBUD_BALL_MODEL"
+DEFAULT_COURT_MODEL = "court_detection-v1.onnx"
+DEFAULT_BALL_MODEL = "ball_tracker-v2.onnx"
+
+
+def resolve_model_path(model_dir: Path, env_name: str, default: str) -> Path:
+    name = os.environ.get(env_name) or default
+    if Path(name).name != name or not name.endswith(".onnx"):
+        raise ValueError(f"{env_name} must be an .onnx filename in {model_dir}")
+    path = model_dir / name
+    if not path.is_file():
+        raise ValueError(f"model not found: {path} (check {env_name})")
+    return path
 
 _COURT_COLOR = (0, 255, 0)      # BGR
 _BALL_COLOR = (0, 0, 255)       # BGR
@@ -37,10 +52,14 @@ class AnalysisEngine:
         nms_threshold: float = 0.45,
     ) -> None:
         self.court = YoloDetector(
-            model_dir / "court_detection-v1.onnx", conf_threshold, nms_threshold
+            resolve_model_path(model_dir, COURT_MODEL_ENV, DEFAULT_COURT_MODEL),
+            conf_threshold,
+            nms_threshold,
         )
         self.ball = YoloDetector(
-            model_dir / "ball_tracker-v2.onnx", conf_threshold, nms_threshold
+            resolve_model_path(model_dir, BALL_MODEL_ENV, DEFAULT_BALL_MODEL),
+            conf_threshold,
+            nms_threshold,
         )
         self._court_detections: list[Detection] = []
         self.court_ready = False

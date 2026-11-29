@@ -37,6 +37,7 @@ class Detection:
 
 class YoloDetector:
     def __init__(self, model_path: Path, conf_threshold: float = 0.25, nms_threshold: float = 0.45):
+        self.model_path = Path(model_path)
         self.session = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
         self.conf_threshold = conf_threshold
         self.nms_threshold = nms_threshold

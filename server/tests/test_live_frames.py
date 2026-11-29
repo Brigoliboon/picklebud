@@ -38,6 +38,29 @@ def test_engine_loads_both_models(engine):
     assert engine.ball.class_names == ("pickleball",)
 
 
+def test_model_versions_are_selectable_by_env(monkeypatch):
+    monkeypatch.delenv(analysis.COURT_MODEL_ENV, raising=False)
+    monkeypatch.delenv(analysis.BALL_MODEL_ENV, raising=False)
+    assert analysis.DEFAULT_COURT_MODEL == "court_detection-v1.onnx"
+    assert analysis.DEFAULT_BALL_MODEL == "ball_tracker-v2.onnx"
+
+    monkeypatch.setenv(analysis.COURT_MODEL_ENV, "court_detection-v2.onnx")
+    monkeypatch.setenv(analysis.BALL_MODEL_ENV, "ball_tracker-v1.onnx")
+    engine = analysis.AnalysisEngine(model_dir=MODEL_DIR)
+    assert engine.court.model_path.name == "court_detection-v2.onnx"
+    assert engine.ball.model_path.name == "ball_tracker-v1.onnx"
+
+
+def test_model_version_env_rejects_bad_names(monkeypatch):
+    monkeypatch.setenv(analysis.COURT_MODEL_ENV, "../court_detection-v2.onnx")
+    with pytest.raises(ValueError, match="must be an .onnx filename"):
+        analysis.AnalysisEngine(model_dir=MODEL_DIR)
+
+    monkeypatch.setenv(analysis.COURT_MODEL_ENV, "missing.onnx")
+    with pytest.raises(ValueError, match="model not found"):
+        analysis.AnalysisEngine(model_dir=MODEL_DIR)
+
+
 def test_analyze_returns_typed_detections(engine):
     import cv2
 
