@@ -96,6 +96,104 @@ void main() {
     expect(latest![0].dy, closeTo(25, 1.0));
   });
 
+
+  testWidgets('dragging a handle through the parent viewport keeps the gesture',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    // Valid 8x8 PNG. Image.memory must decode so the overlay can lay out.
+    const png = [
+      137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 8,
+      0, 0, 0, 8, 8, 2, 0, 0, 0, 75, 109, 41, 220, 0, 0, 0, 17, 73, 68, 65, 84,
+      120, 218, 99, 248, 207, 192, 128, 21, 49, 12, 45, 9, 0, 40, 255, 63, 193,
+      206, 119, 200, 79, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    ];
+    final rest = RestClient(
+      baseUrl: 'http://test.local',
+      httpClient: MockClient((request) async {
+        switch (request.url.path) {
+          case '/health':
+            return http.Response('{"status":"ok"}', 200);
+          case '/video/sources':
+            return http.Response('{"cameras":[0]}', 200);
+          case '/video/samples':
+            return http.Response('{"samples":[]}', 200);
+          case '/video/connect':
+            return http.Response(
+              const JsonEncoder().convert({
+                'connected': true,
+                'kind': 'camera',
+                'source': '0',
+                'width': 1280,
+                'height': 720,
+                'fps': 30.0,
+                'frame_count': null,
+              }),
+              200,
+            );
+          case '/video/disconnect':
+            return http.Response('{"disconnected":true}', 200);
+          case '/setup/snapshot':
+            return http.Response.bytes(png, 200,
+                headers: {'content-type': 'image/png'});
+          case '/setup/detect-court':
+            return http.Response(
+              const JsonEncoder().convert({
+                'court_ready': true,
+                'corners': [],
+                'points': [
+                  [100, 100],
+                  [400, 100],
+                  [400, 300],
+                  [100, 300],
+                ],
+                'width': 1280,
+                'height': 720,
+              }),
+              200,
+            );
+          default:
+            return http.Response('{"detail":"not found"}', 404);
+        }
+      }),
+    );
+    addTearDown(rest.close);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark,
+      home: VideoFeedPage(
+        restClient: rest,
+        sidecarManager: _NoopSidecarManager(),
+      ),
+    ));
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+
+    await tester.tap(find.text('Connect Source'));
+    await tester.pump();
+    await tester.pump();
+
+    await tester.tap(find.text('1 · Detect Court'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    const handle = ValueKey('court-handle-0');
+    expect(find.byKey(handle), findsOneWidget);
+    final start = tester.getCenter(find.byKey(handle));
+    // Many pan updates through the parent, which rebuilds on every move.
+    await tester.timedDrag(
+        find.byKey(handle), const Offset(80, 40), const Duration(milliseconds: 300));
+    await tester.pump();
+    expect(find.byKey(handle), findsOneWidget);
+    final end = tester.getCenter(find.byKey(handle));
+    expect(end.dx - start.dx, closeTo(80, 3));
+    expect(end.dy - start.dy, closeTo(40, 3));
+
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('partial detection shows reposition dialog, no guessed corners',
       (tester) async {
     tester.view.physicalSize = const Size(1440, 900);

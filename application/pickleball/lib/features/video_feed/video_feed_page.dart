@@ -994,7 +994,7 @@ class _CalibrationViewport extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           CourtCalibrationOverlay(
-            key: ValueKey('calibration-${corners.join()}'),
+            key: const ValueKey('court-calibration-overlay'),
             initialCorners: corners,
             imageBytes: imageBytes,
             imageWidth: imageWidth,
