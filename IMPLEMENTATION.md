@@ -91,9 +91,12 @@ Tracks build progress. `REQUIREMENTS.md` is the source of truth for the IDs (FR-
 - [ ] **Testcase:** `server/tests/test_packaging_hardening.py` (not created)
 
 ## M9: Two-camera support (planned)
-- [ ] Sidecar manages two captures with a `camera_id`; one active at a time (FR-27, C-9, NFR-8)
-- [ ] Switch the active camera without dropping the other; reset that camera's ball track
-- [ ] `camera_id` on frame headers, events and timeline markers
+- [ ] One capture and reader thread per camera that keeps the latest frame; all `cv2` reads off the asyncio event loop, including `/live/preview` and `/live/frames` (NFR-11, rest of GitHub issue #4)
+- [ ] Sidecar manages two captures (front and back) with a `camera_id` on `/video/connect`, stream sockets/frames and events; per-camera calibration and ball tracker (FR-27, C-9)
+- [ ] Analyze-both mode: when the active ONNX provider is a GPU, both cameras' frames go through the ball and court models every tick, batched as 2 where possible (FR-28, FR-32, NFR-10)
+- [ ] Auto-switch mode (CPU or config): front is primary; switch after N consecutive misses; check the primary every ~5th frame while on the secondary; optional court-zone handover (FR-29, FR-32)
+- [ ] Replay buffer: on a switch, run the last 0.5–1 s of the new camera's frames through the model (FR-30)
+- [ ] Merge events across cameras: dedupe a bounce or exit seen by both, keeping the higher-confidence one (FR-31)
 - [ ] **Testcase:** `server/tests/test_two_cameras.py` (not created)
 
 ---
@@ -169,14 +172,17 @@ Tracks build progress. `REQUIREMENTS.md` is the source of truth for the IDs (FR-
 - [ ] Desktop build and smoke test on the first target OS
 - [ ] **Testcase:** `test/packaging_hardening_test.dart` (not created)
 
-## F10: Camera selector (planned)
-- [ ] UI to switch the active camera and show which one is being analyzed (FR-27, C-9)
-- [ ] **Testcase:** `test/camera_selector_test.dart` (not created)
+## F10: Two-camera UI (planned)
+- [ ] UI to connect and identify front and back cameras, and to show which analysis mode is active (FR-27, FR-32, C-9)
+- [ ] Timeline and review show which camera raised each flag (FR-27, FR-31)
+- [ ] **Testcase:** `test/two_cameras_ui_test.dart` (not created)
 
 ---
 
 ## Progress log
 
+- 2026-12-02: Added system-architecture and camera-to-timeline data-flow diagrams in the same style as SignalScape (Python `diagrams` library, Graphviz, product icons). PNG and SVG are under `docs/images/architecture/`, embedded in `docs/DESIGN.md` and `README.md`. Dashed clusters mark planned M9 work. Docs only.
+- 2026-12-02: Owner replaced the Nov 30 manual one-at-a-time two-camera plan. Front and back cameras cover each other's blind spots. Default is analyze both when the ONNX provider is a GPU; auto-switch (front primary, miss-based handover with a replay buffer, optional court-zone hint) is the CPU or config fallback. Both cameras are always read in their own threads. Requirements FR-27, C-9 and NFR-8 were updated; FR-28 to FR-32 and NFR-11 were added. M9 and F10 checkpoints rewritten; nothing ticked. Docs only.
 - 2026-12-02: Camera probe and stream fixes for GitHub issues #3, #4 and #5. The app's 3-second health tick now calls only `/health` and updates the badge right away; cameras and samples are listed when the sidecar first becomes reachable, on switching to Camera, and after a reconnect. `/video/sources` never reopens the active camera, caches results for 10 seconds, and shares a lock with `/video/connect`. Starting a stream closes the previous client, and Back to preview restarts the preview. Added `server/tests/test_video_sources.py` and Flutter widget tests; 54 sidecar and 25 Flutter tests pass. Not yet verified with a real camera.
 - 2026-12-02: Added GPU inference with CPU fallback (NFR-10). `server/detector.py` now selects available ONNX execution providers in the order CUDA, DirectML, CoreML, ROCm, then CPU, falls back to a CPU-only session if a GPU provider fails to load, and records the active provider. `requirements.txt` keeps the CPU wheel; `docs/LOCAL_DEV.md` explains how to swap in a GPU package. Added `server/tests/test_detector_providers.py`; 47 sidecar tests pass. Not yet verified on real GPU hardware.
 - 2026-12-02: Fixed court corner handles stopping mid-drag (GitHub issue #2, FR-8). `_CalibrationViewport` gave `CourtCalibrationOverlay` a key built from the corner positions, so each drag update rebuilt the overlay and ended the gesture. It now uses a stable `court-calibration-overlay` key. Added a widget test that connects, detects four corners, and drags a handle continuously through the video feed page.
