@@ -13,6 +13,7 @@ into production.
 from __future__ import annotations
 
 import ast
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,6 +22,55 @@ import numpy as np
 import onnxruntime as ort
 
 MODEL_IMGSZ = 640
+CPU_EXECUTION_PROVIDER = "CPUExecutionProvider"
+# Preference order when more than one GPU provider is present. TensorRT is not used.
+PREFERRED_EXECUTION_PROVIDERS = (
+    "CUDAExecutionProvider",
+    "DmlExecutionProvider",
+    "CoreMLExecutionProvider",
+    "ROCMExecutionProvider",
+)
+
+logger = logging.getLogger(__name__)
+
+
+def select_execution_providers(available: list[str] | None = None) -> list[str]:
+    """Return available GPU providers in preference order, always ending with CPU."""
+    if available is None:
+        available = list(ort.get_available_providers())
+    available_set = set(available)
+    providers = [name for name in PREFERRED_EXECUTION_PROVIDERS if name in available_set]
+    if CPU_EXECUTION_PROVIDER not in providers:
+        providers.append(CPU_EXECUTION_PROVIDER)
+    return providers
+
+
+def create_inference_session(
+    model_path: Path | str, available: list[str] | None = None
+) -> tuple[ort.InferenceSession, list[str], str]:
+    """Create an ONNX session, falling back to CPU if a GPU provider fails to load."""
+    providers = select_execution_providers(available)
+    try:
+        session = ort.InferenceSession(str(model_path), providers=providers)
+    except Exception as exc:
+        if providers == [CPU_EXECUTION_PROVIDER]:
+            raise
+        logger.warning(
+            "ONNX session failed with providers %s (%s); falling back to CPU.",
+            providers,
+            exc,
+        )
+        providers = [CPU_EXECUTION_PROVIDER]
+        session = ort.InferenceSession(str(model_path), providers=providers)
+    used = list(session.get_providers())
+    active = used[0] if used else CPU_EXECUTION_PROVIDER
+    logger.info(
+        "ONNX session for %s using %s (providers=%s)",
+        model_path,
+        active,
+        used,
+    )
+    return session, used, active
 
 
 @dataclass
@@ -38,7 +88,9 @@ class Detection:
 class YoloDetector:
     def __init__(self, model_path: Path, conf_threshold: float = 0.25, nms_threshold: float = 0.45):
         self.model_path = Path(model_path)
-        self.session = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
+        self.session, self.providers, self.active_provider = create_inference_session(
+            self.model_path
+        )
         self.conf_threshold = conf_threshold
         self.nms_threshold = nms_threshold
         self.input_name = self.session.get_inputs()[0].name

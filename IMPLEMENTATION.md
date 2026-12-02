@@ -38,7 +38,9 @@ Tracks build progress. `REQUIREMENTS.md` is the source of truth for the IDs (FR-
 - [x] Four ONNX assets present; `court_detection-v1.onnx` and `ball_tracker-v2.onnx` loaded (C-4)
 - [ ] Frame sampling decision for retained full-resolution frames (NFR-6)
 - [x] Model versions are selectable by `PICKLEBUD_COURT_MODEL` / `PICKLEBUD_BALL_MODEL`; released files inventoried in `server/assets/model/MANIFEST.md` (NFR-9)
+- [x] ONNX session selects a GPU execution provider when available and falls back to CPU (`detector.py`) (NFR-10)
 - [x] **Testcase:** `server/tests/test_live_frames.py` (model load, detection shapes, protocol fields and JPEG magic, source validation, `_to_dict` shape, env version override and bad-name rejection)
+- [x] **Testcase:** `server/tests/test_detector_providers.py` (CPU-only selection, GPU preferred when available, GPU session-create failure falls back to CPU)
 
 ## M3: Ball tracking and boundary events
 - [x] `BallTracker` gating, occlusion coasting and smoothing (FR-14)
@@ -83,7 +85,7 @@ Tracks build progress. `REQUIREMENTS.md` is the source of truth for the IDs (FR-
 
 ## M8: Packaging and hardening
 - [ ] PyInstaller or Nuitka bundle for the sidecar
-- [ ] GPU execution provider selection with CPU fallback
+- Provider selection is implemented in M2 (NFR-10); remaining M8 work is packaging and performance tests
 - [ ] Storage eviction test over a long mock match
 - [ ] Performance test of analysis frame rate on target hardware
 - [ ] **Testcase:** `server/tests/test_packaging_hardening.py` (not created)
@@ -175,6 +177,7 @@ Tracks build progress. `REQUIREMENTS.md` is the source of truth for the IDs (FR-
 
 ## Progress log
 
+- 2026-12-02: Added GPU inference with CPU fallback (NFR-10). `server/detector.py` now selects available ONNX execution providers in the order CUDA, DirectML, CoreML, ROCm, then CPU, falls back to a CPU-only session if a GPU provider fails to load, and records the active provider. `requirements.txt` keeps the CPU wheel; `docs/LOCAL_DEV.md` explains how to swap in a GPU package. Added `server/tests/test_detector_providers.py`; 47 sidecar tests pass. Not yet verified on real GPU hardware.
 - 2026-12-02: Fixed court corner handles stopping mid-drag (GitHub issue #2, FR-8). `_CalibrationViewport` gave `CourtCalibrationOverlay` a key built from the corner positions, so each drag update rebuilt the overlay and ended the gesture. It now uses a stable `court-calibration-overlay` key. Added a widget test that connects, detects four corners, and drags a handle continuously through the video feed page.
 - 2026-11-30: Added model versioning (NFR-9). `server/analysis.py` resolves the active court and ball models from `PICKLEBUD_COURT_MODEL` / `PICKLEBUD_BALL_MODEL` with the previous filenames as defaults, rejects bad names and missing files, and `YoloDetector` records its loaded path. Added `server/assets/model/MANIFEST.md`, `docs/MODELS.md` and tests for the override; docs and the docs table were updated. No change to the default models or the WebSocket protocol.
 - 2026-11-30: Owner added three requirements: flagged timeframes on the existing yellow/red timeline, review-only preprocessing/enhancement and zoom, and two cameras. Decisions recorded in `REQUIREMENTS.md` and `docs/DESIGN.md`: normal play only flags; zoom is human-triggered; enhancement is classical OpenCV only; cameras are switchable with one analyzed at a time and `camera_id` on events. New pending checkpoints M4/M6/M9 and F7/F10. Nothing ticked.

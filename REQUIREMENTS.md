@@ -33,7 +33,7 @@ Give a referee a desktop tool that calibrates a court once, streams annotated li
 **In scope (current slice)**
 - FastAPI sidecar bound to `127.0.0.1`, REST for control and WebSocket for frame streaming.
 - Local video files, camera indices, and RTSP/HTTP URLs as sidecar sources (file and camera are wired in the app; RTSP is accepted by the API).
-- ONNX inference through ONNX Runtime with the CPU execution provider; OpenCV for decode, drawing and geometry.
+- ONNX inference through ONNX Runtime, using a GPU execution provider when one is available and falling back to CPU otherwise; OpenCV for decode, drawing and geometry.
 - Court-corner detection, corner ordering, manual adjustment and confirmation.
 - Ball detection, trajectory gating/coasting/smoothing, single-shot bounce-near-boundary and exit-boundary events.
 - Server-side JPEG annotation plus a JSON header containing detections and events.
@@ -138,19 +138,20 @@ No named routes or `Navigator.push` calls exist; the planned screens will need n
 
 ## 11. Non-functional requirements
 
-- NFR-1: Live preview is paced to the source fps; analysis consumes as fast as the CPU allows and keeps truthful timestamps.
+- NFR-1: Live preview is paced to the source fps; analysis consumes as fast as the available hardware allows (GPU when selected, otherwise CPU) and keeps truthful timestamps.
 - NFR-2: WebSocket sends time out after 5 seconds, stale streams exit on reconnect, and inference runs off the event loop so a slow client cannot wedge the server.
 - NFR-3: The app keeps only the newest decoded frame and bounds the marker log at 500 entries.
 - NFR-4: The sidecar listens on localhost only.
 - NFR-5: Stream fps is configurable by query parameter and clamped (preview up to 60, analysis up to 30).
 - NFR-6 (planned): Local frame retention must be bounded so a long match or tournament day cannot fill the disk.
 - NFR-7 (planned): Enhancement uses classical OpenCV operations only, adds no model dependency, and is invoked only from an explicit zoomed review request.
-- NFR-8 (planned): With two cameras, only the active one is analyzed at a time so CPU cost stays close to the single-camera case.
+- NFR-8 (planned): With two cameras, only the active one is analyzed at a time so compute cost stays close to the single-camera case.
 - NFR-9: Released ONNX models are explicitly versioned and selectable by environment variable; the file inventory, hashes and defaults are recorded in the model manifest.
+- NFR-10: The sidecar uses a GPU ONNX execution provider when one is available on the machine, and falls back to CPU otherwise.
 
 ## 12. Known constraints and risks
 
-- ONNX Runtime uses the CPU execution provider in `detector.py`; GPU providers are not wired up. Performance depends on the host CPU.
+- ONNX Runtime in `detector.py` prefers a GPU execution provider when one is available (CUDA, DirectML, CoreML or ROCm) and falls back to CPU otherwise. The default install is still the CPU wheel; a GPU package must be installed separately (see `docs/LOCAL_DEV.md`).
 - The production model files are `court_detection-v1.onnx` and `ball_tracker-v2.onnx`; the other two versioned files are unused assets.
 - Court geometry is handled in pixels. Without a homography, boundary distance is a pixel distance scaled by the top/bottom edge length, not a physical measurement.
 - A bounce is inferred from a vertical velocity flip. It can be missed when the ball is occluded longer than the coasting window, or when motion is mostly horizontal.
@@ -165,7 +166,7 @@ No named routes or `Navigator.push` calls exist; the planned screens will need n
 - Which frame-sampling rate to use for retained full-resolution frames (NFR-6).
 - Ring buffer window and eviction trigger: time-based or per-rally.
 - Whether dispute review shows one still frame or a short clip in v1.
-- Minimum target hardware and whether a GPU execution provider is worth adding.
+- Minimum target hardware. A GPU is optional: the sidecar uses one when a compatible execution provider is installed, and falls back to CPU otherwise (NFR-10).
 - Which desktop OS to package first (FR-9 packaging item).
 - Exact review window length around a flagged timeframe (FR-25) and which enhancement settings to expose (FR-26).
 - How the second camera is mounted and whether its frames share the same corner calibration (FR-27).
@@ -173,6 +174,9 @@ No named routes or `Navigator.push` calls exist; the planned screens will need n
 ## 14. Change log
 
 Newest first.
+
+### 2026-12-02
+- Owner approved GPU inference: added NFR-10. The sidecar uses a GPU ONNX execution provider when one is available and falls back to CPU otherwise.
 
 ### 2026-11-30
 - Owner confirmed they train and improve both models. Added NFR-9: versioned, selectable model files with a manifest; only released exports are committed.

@@ -32,6 +32,15 @@ The script kills any previous `uvicorn main:app`, starts a new one on `127.0.0.1
 
 `requirements.txt` uses minimum versions: `numpy>=2.0`, `onnxruntime>=1.28`, `opencv-python>=4.10`, `fastapi>=0.110`, `uvicorn[standard]>=0.29`, `pydantic>=2.0`, `pytest>=9.0`, `httpx>=0.28`. The last two are needed by the pytest suite through `fastapi.testclient`.
 
+The default `onnxruntime` package is the CPU wheel. That package and the GPU packages cannot be installed in the same virtualenv. To use a GPU, replace the CPU wheel after `pip install -r requirements.txt`:
+
+- NVIDIA (Linux or Windows): uninstall `onnxruntime` and install `onnxruntime-gpu`. This needs a CUDA and cuDNN install that matches the ONNX Runtime build; see the [CUDA execution provider docs](https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html).
+- Windows (AMD, Intel or NVIDIA): uninstall `onnxruntime` and install `onnxruntime-directml`.
+- macOS: keep the default `onnxruntime` package. Official macOS wheels include `CoreMLExecutionProvider`; confirm with `python -c "import onnxruntime as ort; print(ort.get_available_providers())"`.
+- AMD ROCm on Linux: use an ONNX Runtime ROCm build if you have one; it is not the default package.
+
+The sidecar picks a GPU provider when one is listed by `get_available_providers()`, and falls back to CPU otherwise. No code change is needed when switching packages.
+
 To test another model export, set `PICKLEBUD_COURT_MODEL` or `PICKLEBUD_BALL_MODEL` before starting the sidecar. Defaults and the file inventory are in [MODELS.md](MODELS.md).
 
 ## Flutter app
