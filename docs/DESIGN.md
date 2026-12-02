@@ -95,7 +95,7 @@ All routes are served by `main.py` on `127.0.0.1:8790`.
 |---|---|---|---|
 | GET | `/health` | — | `{"status": "ok"}` |
 | GET | `/video/samples` | — | `{"samples": [absolute paths]}` from `server/` and `server/assets` |
-| GET | `/video/sources` | — | `{"cameras": [0, 1, ...]}` after probing indices 0–9 |
+| GET | `/video/sources` | — | `{"cameras": [0, 1, ...]}` after probing indices 0–9. Runs in a worker thread, never reopens the active camera (it is listed as available), and caches the probe for 10 s; connect and disconnect clear the cache |
 | POST | `/video/connect` | `{"kind": "camera"\|"file"\|"rtsp", "source": "..."}` | `{"connected": true, "kind", "source", "width", "height", "fps", "frame_count"}`; 400/404 on bad input, resets calibration and ball track |
 | POST | `/video/disconnect` | — | `{"disconnected": true}` |
 | GET | `/video/status` | — | `{"connected": false}` or `{"connected": true, "width", "height"}` |

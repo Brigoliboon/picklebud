@@ -15,10 +15,19 @@ import '../setup/court_calibration.dart';
 enum VideoSourceKind { camera, file }
 
 class VideoFeedPage extends StatefulWidget {
-  const VideoFeedPage({super.key, this.restClient, this.sidecarManager});
+  const VideoFeedPage({
+    super.key,
+    this.restClient,
+    this.sidecarManager,
+    this.streamClientFactory,
+  });
 
   final RestClient? restClient;
   final SidecarManager? sidecarManager;
+
+  /// Test hook: builds the preview (`preview: true`) or analyzed frame stream
+  /// client. Defaults to the real WebSocket clients.
+  final FrameStreamClient Function({required bool preview})? streamClientFactory;
 
   @override
   State<VideoFeedPage> createState() => _VideoFeedPageState();
@@ -32,6 +41,11 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
 
   Timer? _pollTimer;
   bool _polling = false;
+  // Camera and sample lists are fetched once when the sidecar becomes healthy
+  // and again when the user switches to the camera source, never on every
+  // health tick: listing cameras makes the sidecar open every camera index.
+  bool _sourcesLoaded = false;
+  bool _loadingSources = false;
 
   bool _sidecarConnected = false;
   bool _connecting = false;
@@ -104,20 +118,36 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
     }
     if (!mounted) return;
 
-    if (healthy) {
-      await _loadCamerasIfChanged();
-    }
+    // The badge reflects /health only; it never waits on camera probing.
     if (_sidecarConnected != healthy) {
       setState(() => _sidecarConnected = healthy);
     }
+    if (!healthy) {
+      // Sidecar went away: list sources again once it comes back.
+      _sourcesLoaded = false;
+    } else if (!_sourcesLoaded) {
+      unawaited(_refreshSources());
+    }
   }
 
-  Future<void> _loadCamerasIfChanged() async {
+  /// Fetches the camera and sample lists. Never overlaps with itself and is
+  /// never awaited by the health poll.
+  Future<void> _refreshSources() async {
+    if (_loadingSources) return;
+    _loadingSources = true;
+    try {
+      await Future.wait([_loadCameras(), _loadSamples()]);
+    } finally {
+      _loadingSources = false;
+    }
+  }
+
+  Future<void> _loadCameras() async {
     try {
       final cameras = await _rest.listCameras();
-      final samples = await _rest.listSamples();
       final indices = cameras.map((c) => c.index).toList();
       if (!mounted) return;
+      _sourcesLoaded = true;
       if (_cameraList.length != indices.length ||
           !_cameraList.every(indices.contains)) {
         final top = indices.isNotEmpty
@@ -128,6 +158,15 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
           _cameraIndex = top;
         });
       }
+    } on RestException {
+      // transient failure is fine; keep last-known list and retry on a later tick
+    }
+  }
+
+  Future<void> _loadSamples() async {
+    try {
+      final samples = await _rest.listSamples();
+      if (!mounted) return;
       if (_samples.length != samples.length ||
           !_samples.every(samples.contains)) {
         setState(() => _samples = samples);
@@ -144,6 +183,10 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
         _cameraIndex = _cameraList.first;
       }
     });
+    // Switching to the camera source is the moment to look for cameras again.
+    if (kind == VideoSourceKind.camera && _sidecarConnected) {
+      unawaited(_refreshSources());
+    }
   }
 
   void _onCameraChanged(int? index) {
@@ -186,9 +229,10 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
   }
 
 void _startFrameStream() {
-    final client = FrameStreamClient();
+    _closeCurrentStream();
+    final client = widget.streamClientFactory?.call(preview: false) ??
+        FrameStreamClient();
     _frameStream = client;
-    _frameSub?.cancel();
     setState(() {
       _streaming = true;
       _previewing = false;
@@ -211,9 +255,10 @@ void _startFrameStream() {
   }
 
   void _startPreviewStream() {
-    final client = FrameStreamClient.preview();
+    _closeCurrentStream();
+    final client = widget.streamClientFactory?.call(preview: true) ??
+        FrameStreamClient.preview();
     _frameStream = client;
-    _frameSub?.cancel();
     setState(() {
       _previewing = true;
       _streaming = false;
@@ -282,16 +327,23 @@ void _startFrameStream() {
   /// wedged or vanished server would otherwise hang every button that stops
   /// the stream, with no timeout able to save fake-async test time.
   void _detachStream() {
-    final sub = _frameSub;
-    final stream = _frameStream;
-    _frameSub = null;
-    _frameStream = null;
+    _closeCurrentStream();
     if (mounted) {
       setState(() {
         _streaming = false;
         _previewing = false;
       });
     }
+  }
+
+  /// Cancels the current subscription and closes its socket in the background.
+  /// Called before every new stream starts, so an old client is never left open.
+  void _closeCurrentStream() {
+    final sub = _frameSub;
+    final stream = _frameStream;
+    _frameSub = null;
+    _frameStream = null;
+    if (sub == null && stream == null) return;
     Future(() async {
       try {
         await Future.wait([
@@ -387,6 +439,7 @@ void _startFrameStream() {
 
   Future<void> _showIncompleteCourtDialog(int found) async {
     if (!mounted) return;
+    var retrying = false;
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -403,6 +456,7 @@ void _startFrameStream() {
           ),
           FilledButton(
             onPressed: () {
+              retrying = true;
               Navigator.of(context).pop();
               _onDetectCourtPressed();
             },
@@ -411,6 +465,11 @@ void _startFrameStream() {
         ],
       ),
     );
+    // Detect stopped the preview. Closing the dialog any way other than
+    // "Retry detect" (Back to preview, or tapping outside) brings it back.
+    if (!retrying && mounted && _connected != null) {
+      _startPreviewStream();
+    }
   }
 
   Future<void> _onConfirmCourtPressed() async {

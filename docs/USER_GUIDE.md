@@ -17,13 +17,13 @@ PickleBud presents evidence; it does not make line calls. You connect a camera o
 
 ## 1. Start the app and check the sidecar
 
-The status badge in the app bar polls the sidecar every three seconds. It shows whether the sidecar is connected. If it stays disconnected, start the sidecar manually as described in `docs/LOCAL_DEV.md`.
+The status badge in the app bar polls the sidecar's `/health` every three seconds. It shows whether the sidecar is connected and does not wait on camera detection. If it stays disconnected, start the sidecar manually as described in `docs/LOCAL_DEV.md`.
 
 ## 2. Choose a video source
 
 The left panel has two source modes:
 
-- **Camera** — pick a camera from the dropdown. When the sidecar reports no cameras, the app offers indices 0–8 as a fallback.
+- **Camera** — pick a camera from the dropdown. The list is loaded when the sidecar first connects and each time you switch to Camera; plug a camera in, then switch to Video File and back to refresh it. When the sidecar reports no cameras, the app offers indices 0–8 as a fallback.
 - **Video File** — type an absolute path or use **Browse** to pick a file (`mp4`, `mov`, `avi`, `mkv`, `webm`, `m4v`). Buttons for local sample videos may also be shown.
 
 Press **Connect**. The sidecar opens the source and a raw preview begins. This preview has no inference and works before calibration, so you can aim the camera or check that a file plays.
@@ -41,7 +41,7 @@ Press **1 · Detect Court**. The app grabs the current frame and asks the sideca
 
 Drag any handle to line the polygon up with the court. The handles are clamped to the image bounds; the view scales to fit without cropping. **Resume preview** returns to the raw feed without saving anything.
 
-If the detector cannot find all four corners, the app shows **Court not fully visible** with **Back to preview** and **Retry detect** instead of guessing positions. Retry after improving the camera angle or lighting.
+If the detector cannot find all four corners, the app shows **Court not fully visible** with **Back to preview** (restarts the raw preview) and **Retry detect** instead of guessing positions. Retry after improving the camera angle or lighting.
 
 ## 4. Confirm and start the analyzed feed
 

@@ -23,6 +23,8 @@ curl -s http://127.0.0.1:8790/video/samples
 # {"samples":["/home/.../server/sample.mp4"]}
 ```
 
+`/video/sources` probes camera indices 0–9 in a worker thread, so it does not block `/health` or the streams. The camera that is currently connected is reported as available without being reopened, and the probe result is cached for 10 seconds (connecting or disconnecting clears it). The app calls it once when the sidecar becomes reachable and when you switch to the camera source, not on every health check.
+
 Connect a camera (integer index), a local file, or a network camera:
 
 ```bash

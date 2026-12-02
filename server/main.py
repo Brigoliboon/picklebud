@@ -15,6 +15,7 @@ import asyncio
 import contextlib
 import json
 import os
+import threading
 import time
 from typing import Iterator, Optional
 
@@ -41,6 +42,15 @@ SERVER_DIR = os.path.dirname(os.path.abspath(__file__))
 VIDEO_EXTENSIONS = (".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v")
 MAX_CAMERA_INDEX = 9
 _active_capture: cv2.VideoCapture | None = None
+# Index of the active capture when it is a camera; None for files and streams.
+_active_camera_index: int | None = None
+# Serialises camera probing against connect, so a probe never opens a device
+# that /video/connect is opening at the same moment.
+_capture_lock = threading.Lock()
+# Cache of probed camera indices (excluding the active camera), so repeated
+# /video/sources calls do not reopen every device.
+_SOURCES_CACHE_TTL = 10.0
+_sources_cache: tuple[float, list[int]] | None = None
 _analysis_engine: analysis.AnalysisEngine | None = None
 
 # Max seconds to wait for a single WebSocket send. A client that went away
@@ -98,13 +108,31 @@ def _silence_stderr() -> Iterator[None]:
 
 @app.get("/video/sources")
 def video_sources() -> dict:
-    cameras: list[int] = []
-    with _silence_stderr():
-        for index in range(MAX_CAMERA_INDEX + 1):
-            cap = cv2.VideoCapture(index)
-            if cap.isOpened():
-                cameras.append(index)
-            cap.release()
+    """List camera indices 0-9.
+
+    Plain `def`, so FastAPI runs it in a worker thread and a slow probe cannot
+    block the event loop (/health, WebSocket streams). The camera that is
+    currently streaming is reported as available without being reopened, and
+    results for the other indices are cached for a short time.
+    """
+    global _sources_cache
+    with _capture_lock:
+        active = _active_camera_index if _active_capture is not None else None
+        now = time.monotonic()
+        if _sources_cache is not None and now - _sources_cache[0] < _SOURCES_CACHE_TTL:
+            probed = list(_sources_cache[1])
+        else:
+            probed = []
+            with _silence_stderr():
+                for index in range(MAX_CAMERA_INDEX + 1):
+                    if index == active:
+                        continue
+                    cap = cv2.VideoCapture(index)
+                    if cap.isOpened():
+                        probed.append(index)
+                    cap.release()
+            _sources_cache = (time.monotonic(), probed)
+        cameras = sorted(set(probed) | ({active} if active is not None else set()))
     return {"cameras": cameras}
 
 
@@ -122,11 +150,18 @@ def _get_analysis_engine() -> analysis.AnalysisEngine:
 
 @app.post("/video/connect")
 def video_connect(req: ConnectRequest) -> dict:
-    global _active_capture
+    with _capture_lock:
+        return _video_connect_locked(req)
+
+
+def _video_connect_locked(req: ConnectRequest) -> dict:
+    global _active_capture, _active_camera_index, _sources_cache
 
     if _active_capture is not None:
         _active_capture.release()
         _active_capture = None
+    _active_camera_index = None
+    _sources_cache = None
 
     if req.kind == "camera":
         try:
@@ -162,6 +197,7 @@ def video_connect(req: ConnectRequest) -> dict:
     frame_count = total_frames if total_frames > 0 else None
 
     _active_capture = cap
+    _active_camera_index = index if req.kind == "camera" else None
     return {
         "connected": True,
         "kind": req.kind,
@@ -175,10 +211,13 @@ def video_connect(req: ConnectRequest) -> dict:
 
 @app.post("/video/disconnect")
 def video_disconnect() -> dict:
-    global _active_capture
+    global _active_capture, _active_camera_index, _sources_cache
+    # No lock: disconnect must stay responsive even while a probe is running.
     if _active_capture is not None:
         _active_capture.release()
         _active_capture = None
+    _active_camera_index = None
+    _sources_cache = None
     if _analysis_engine is not None:
         _analysis_engine.clear_confirmation()
         _analysis_engine.reset_ball_track()
