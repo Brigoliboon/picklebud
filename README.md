@@ -25,7 +25,7 @@ Not built yet: review timeframes around markers, on-demand preprocessing/enhance
 |---|---|
 | Desktop app | Flutter 3.41.6 / Dart 3.11.4 (`http`, `web_socket_channel`, `file_selector`) |
 | Sidecar | Python 3.12, FastAPI, Uvicorn, OpenCV, ONNX Runtime, NumPy |
-| Models | ONNX (`court_detection-v1.onnx`, `ball_tracker-v2.onnx`) run on CPU |
+| Models | ONNX (`court_detection-v1.onnx`, `ball_tracker-v2.onnx`) on GPU when available, otherwise CPU |
 | Transport | REST over HTTP and annotated frames over WebSocket, both on `127.0.0.1:8790` |
 | Tests | `pytest` for the sidecar; `flutter analyze` and `flutter test` for the app |
 

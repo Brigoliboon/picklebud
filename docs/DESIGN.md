@@ -48,10 +48,10 @@ Firestore, authentication, match history and dispute review in the earlier plan 
 | `ball_tracker.py` (210 lines) | `BallTracker` trajectory state machine, `bounce_near_boundary()` polygon gate and exit detection. |
 | `assets/model/*.onnx` | Four released model files; active versions are selected by `PICKLEBUD_COURT_MODEL` / `PICKLEBUD_BALL_MODEL`, defaulting to `court_detection-v1.onnx` and `ball_tracker-v2.onnx`. See [MODELS.md](MODELS.md). |
 | `launch_sidecar.sh` | Kills any previous uvicorn, starts the sidecar detached on 8790, logs to `/tmp/uvicorn.log`, polls `/health`. |
-| `tests/` | Four pytest modules plus POC helpers (`kalman_filter.py`, `yolo_detector.py`, two viewers and a CLI). |
+| `tests/` | Pytest modules plus POC helpers (`kalman_filter.py`, `yolo_detector.py`, two viewers and a CLI). |
 
 ### `detector.py`
-`YoloDetector(model_path, conf=0.25, nms=0.45)` creates an `InferenceSession` with `CPUExecutionProvider`. Class names come from the model's Ultralytics `names` metadata, with numeric fallbacks. `detect()` letterboxes the frame to 640×640 with gray padding (114), converts BGR→RGB, transposes to NCHW, normalizes by 255, decodes center-x/center-y/w/h and per-class scores, applies `cv2.dnn.NMSBoxes`, then rescales boxes to original pixels.
+`YoloDetector(model_path, conf=0.25, nms=0.45)` creates an `InferenceSession`, preferring a GPU execution provider when one is available and falling back to CPU. Class names come from the model's Ultralytics `names` metadata, with numeric fallbacks. `detect()` letterboxes the frame to 640×640 with gray padding (114), converts BGR→RGB, transposes to NCHW, normalizes by 255, decodes center-x/center-y/w/h and per-class scores, applies `cv2.dnn.NMSBoxes`, then rescales boxes to original pixels.
 
 ### `analysis.py`
 `AnalysisEngine` builds two detectors: court (`court_detection-v1.onnx`, conf 0.25) and ball (`ball_tracker-v2.onnx`, conf 0.25). State: cached court detections, `court_ready`, `_confirmed_corners`, a `BallTracker` and the last bounce.

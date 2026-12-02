@@ -41,7 +41,7 @@ Leaving a variable unset uses the default above. The client does not know or car
 
 ## Constraints
 
-- Inference uses ONNX Runtime's CPU provider in `server/detector.py`; the app never loads a model.
+- Inference in `server/detector.py` uses a GPU ONNX execution provider when one is available, and falls back to CPU otherwise. The app never loads a model.
 - Model files are about 12 MB each. Commit only released versions; if versions accumulate, discuss Git LFS before adding more.
 - No ML super-resolution or enhancement model is part of this stack. Image enhancement during review is classical OpenCV only (FR-26).
 - Model accuracy does not change the product rule: flags are evidence for the referee, not automated in/out calls.

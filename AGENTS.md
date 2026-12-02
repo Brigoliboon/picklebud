@@ -23,9 +23,9 @@ A Flutter desktop app plus a localhost-only Python FastAPI sidecar that helps a 
 ## Stack (fixed; do not swap without approval)
 
 - **App:** Flutter 3.41.6 / Dart 3.11.4 with `http`, `web_socket_channel` and `file_selector`; dark Material 3 desktop layout. No Firebase dependency today.
-- **Sidecar:** Python 3.12, FastAPI, Uvicorn, OpenCV, ONNX Runtime (CPU provider), NumPy, bound to `127.0.0.1:8790`.
+- **Sidecar:** Python 3.12, FastAPI, Uvicorn, OpenCV, ONNX Runtime (GPU provider when available, CPU fallback), NumPy, bound to `127.0.0.1:8790`.
 - **Tests:** `pytest` for the sidecar; `flutter analyze` and `flutter test` for the app.
-- **Out of scope until approved:** GPU providers, cloud storage, mobile/web clients, automated line calls.
+- **Out of scope until approved:** cloud storage, mobile/web clients, automated line calls.
 
 ## Sequential workflow
 

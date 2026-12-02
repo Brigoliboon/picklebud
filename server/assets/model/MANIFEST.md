@@ -2,7 +2,7 @@
 
 Canonical inventory of the model files in this folder. See [docs/MODELS.md](../../../docs/MODELS.md) for how versions are selected and how to add a new one.
 
-All four models are YOLOv8-style ONNX exports. Input: `images`, float32 `['batch', 3, 'height', 'width']`, letterboxed to 640 × 640 by `server/detector.py`. Execution provider: CPU.
+All four models are YOLOv8-style ONNX exports. Input: `images`, float32 `['batch', 3, 'height', 'width']`, letterboxed to 640 × 640 by `server/detector.py`. Execution provider: GPU when available (CUDA, DirectML, CoreML or ROCm), otherwise CPU.
 
 | File | Role | Classes | Output shape | SHA-256 | Default |
 |---|---|---|---|---|---|
