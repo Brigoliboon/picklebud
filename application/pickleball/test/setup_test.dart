@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:pickleball/core/frame_stream_client.dart';
 import 'package:pickleball/core/rest_client.dart';
 import 'package:pickleball/core/sidecar.dart';
 import 'package:pickleball/features/setup/court_calibration.dart';
@@ -18,6 +20,96 @@ class _NoopSidecarManager extends SidecarManager {
 
   @override
   Future<void> shutdown() async {}
+}
+
+class _FakeStreamClient extends FrameStreamClient {
+  _FakeStreamClient(this.preview, this.log);
+  final bool preview;
+  final List<String> log;
+
+  @override
+  Stream<AnalyzedFrame> connect() {
+    log.add('${preview ? 'preview' : 'frames'}:connect');
+    return StreamController<AnalyzedFrame>().stream;
+  }
+
+  @override
+  Future<void> disconnect() async {
+    log.add('${preview ? 'preview' : 'frames'}:disconnect');
+  }
+}
+
+Future<List<String>> _pumpPartialDetection(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(1440, 900);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+  final log = <String>[];
+  final rest = RestClient(
+    baseUrl: 'http://test.local',
+    httpClient: MockClient((request) async {
+      switch (request.url.path) {
+        case '/health':
+          return http.Response('{"status":"ok"}', 200);
+        case '/video/sources':
+          return http.Response('{"cameras":[0]}', 200);
+        case '/video/samples':
+          return http.Response('{"samples":[]}', 200);
+        case '/video/connect':
+          return http.Response(
+            const JsonEncoder().convert({
+              'connected': true,
+              'kind': 'camera',
+              'source': '0',
+              'width': 1280,
+              'height': 720,
+              'fps': 30.0,
+              'frame_count': null,
+            }),
+            200,
+          );
+        case '/setup/snapshot':
+          return http.Response.bytes([0xFF, 0xD8, 0xFF, 0xD9], 200);
+        case '/setup/detect-court':
+          return http.Response(
+            const JsonEncoder().convert({
+              'court_ready': false,
+              'corners': [],
+              'points': [
+                [100, 100],
+                [200, 100],
+                [100, 200],
+              ],
+              'width': 1280,
+              'height': 720,
+            }),
+            200,
+          );
+        default:
+          return http.Response('{"detail":"not found"}', 404);
+      }
+    }),
+  );
+  addTearDown(rest.close);
+  await tester.pumpWidget(MaterialApp(
+    theme: AppTheme.dark,
+    home: VideoFeedPage(
+      restClient: rest,
+      sidecarManager: _NoopSidecarManager(),
+      streamClientFactory: ({required bool preview}) =>
+          _FakeStreamClient(preview, log),
+    ),
+  ));
+  await tester.pump(const Duration(seconds: 3));
+  await tester.pump();
+  await tester.tap(find.text('Connect Source'));
+  await tester.pump();
+  await tester.pump();
+  await tester.tap(find.text('1 · Detect Court'));
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(find.text('Court not fully visible'), findsOneWidget);
+  return log;
 }
 
 void main() {
@@ -277,6 +369,38 @@ void main() {
     // Let the detached stream-close timeout elapse so no timer is pending.
     await tester.pump(const Duration(seconds: 4));
 
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Back to preview restarts the preview stream', (tester) async {
+    final log = await _pumpPartialDetection(tester);
+    // Connect started a preview; Detect Court stopped it.
+    expect(log.where((e) => e == 'preview:connect').length, 1);
+    expect(log.where((e) => e == 'preview:disconnect').length, 1);
+
+    await tester.tap(find.text('Back to preview'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Court not fully visible'), findsNothing);
+    expect(log.where((e) => e == 'preview:connect').length, 2);
+
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Retry detect does not restart the preview', (tester) async {
+    final log = await _pumpPartialDetection(tester);
+
+    await tester.tap(find.text('Retry detect'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    // Detect ran again and shows the dialog again; no preview was started.
+    expect(find.text('Court not fully visible'), findsOneWidget);
+    expect(log.where((e) => e == 'preview:connect').length, 1);
+
+    await tester.pump(const Duration(seconds: 4));
     await tester.pumpWidget(const SizedBox());
   });
 }
