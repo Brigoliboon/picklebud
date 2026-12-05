@@ -17,7 +17,7 @@ The AI's role is strictly **evidence retrieval and presentation**, not adjudicat
 
 A normal run only **flags** near-boundary moments as yellow bounce and red exit markers on a time-scaled timeline; it never zooms, enhances or rules automatically. Zooming is a separate, human-triggered review action.
 
-Not built yet: review timeframes around markers, on-demand preprocessing/enhancement and zoomed crop, a second switchable camera, homography to court dimensions, the frame ring buffer, on-demand bounce re-analysis, scoring, Firestore persistence and match history, and single-installer packaging. See `REQUIREMENTS.md` for the full list and `IMPLEMENTATION.md` for progress.
+Not built yet: review timeframes around markers, on-demand preprocessing/enhancement and zoomed crop, two cameras (analyze both on GPU, auto-switch on CPU), homography to court dimensions, the frame ring buffer, on-demand bounce re-analysis, scoring, Firestore persistence and match history, and single-installer packaging. See `REQUIREMENTS.md` for the full list and `IMPLEMENTATION.md` for progress.
 
 ## Stack
 
@@ -31,15 +31,21 @@ Not built yet: review timeframes around markers, on-demand preprocessing/enhance
 
 ## Architecture
 
-The Flutter app owns source selection and display. The Python sidecar owns decoding, inference, annotation and event detection. The app tells the sidecar what to open over REST; the sidecar pushes a JSON header and an annotated JPEG for every frame over WebSocket. Both run locally, and no data leaves the machine.
+How the pieces connect, and how a camera frame becomes a bounce or exit flag on the timeline. The same images are in the docs linked under each preview.
 
-```
-Flutter desktop app  --REST-->  FastAPI sidecar (localhost:8790)
-        ^                              |
-        +------ JSON + JPEG (WS) ------+
-```
+**System architecture** — the Flutter desktop app, the local FastAPI sidecar, OpenCV, ONNX Runtime (CUDA GPU or CPU), and the front and back cameras.
 
-More detail: [Design](docs/DESIGN.md) and [API guide](docs/API_GUIDE.md).
+![PickleBud system architecture: cameras, sidecar and Flutter desktop app](docs/images/architecture/picklebud_system_architecture.png)
+
+More: [Design](docs/DESIGN.md#architecture-overview) ([SVG](docs/images/architecture/picklebud_system_architecture.svg))
+
+**Data flow** — from camera frames, through per-camera reader threads and court plus ball inference, to merged events on the app timeline.
+
+![PickleBud data flow from cameras to the timeline](docs/images/architecture/picklebud_data_flow.png)
+
+More: [Design, two-camera design](docs/DESIGN.md#7-planned-review-and-dual-camera-design) ([SVG](docs/images/architecture/picklebud_data_flow.svg))
+
+The Flutter app owns source selection and display. The Python sidecar owns decoding, inference, annotation and event detection. The app tells the sidecar what to open over REST; the sidecar pushes a JSON header and an annotated JPEG for every frame over WebSocket. Both run locally, and no data leaves the machine. Dashed clusters in the diagrams are planned (M9); solid clusters are already built.
 
 ## Repo layout
 

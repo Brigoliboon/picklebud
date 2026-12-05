@@ -4,27 +4,13 @@ How the client and sidecar fit together, what each module does, and the exact RE
 
 ## Architecture overview
 
-```
-┌──────────────────────────────┐          ┌────────────────────────────────┐
-│      Flutter desktop app          │          │      Python sidecar (local)       │
-│  application/pickleball/          │          │      server/                      │
-│                                    │   REST   │                                    │
-│  - Source selection (camera/file) ├────────►│  FastAPI app (main.py)             │
-│  - Live feed viewport            │  + WS    │  /health, /video/*, /setup/*       │
-│  - Court calibration overlay     ◄────────┤  /match/*                          │
-│  - Bounce / exit timeline         │          │  WS /live/preview, /live/frames    │
-│                                    │          │                                    │
-│  - SidecarManager (subprocess)    │          │  AnalysisEngine (analysis.py)      │
-│  - RestClient, FrameStreamClient  │          │  YoloDetector (detector.py)        │
-│  - TimelineMarkerLog              │          │  BallTracker (ball_tracker.py)     │
-└──────────────────────────────┘          └────────────────────────────────┘
-                 │                                            │
-                 ▼                                            ▼
-        (no cloud storage today)                 ┌──────────────────────────┐
-                                                 │ Local disk: ONNX models, │
-                                                 │ sample videos            │
-                                                 └──────────────────────────┘
-```
+How the Flutter desktop app, the local FastAPI sidecar, the two cameras and the ONNX models fit together. A walk-through of the same path, from camera frames to the timeline, is under [Planned review and dual-camera design](#7-planned-review-and-dual-camera-design).
+
+![PickleBud system architecture: front and back cameras, per-camera reader threads, OpenCV, ONNX Runtime with CUDA or CPU, analyze-both or auto-switch, event merge, and the Flutter desktop app](images/architecture/picklebud_system_architecture.png)
+
+[SVG](images/architecture/picklebud_system_architecture.svg)
+
+Dashed clusters are planned (M9 / FR-27 to FR-32, NFR-11). Solid clusters are already built.
 
 The app owns source selection and tells the sidecar what to open via `POST /video/connect`. The sidecar owns the decode loop (`cv2.VideoCapture`), inference and JPEG annotation. The app never decodes frames itself: it displays the JPEG bytes from the WebSocket and uses the JSON header for the timeline. The sidecar is launched by `SidecarManager` on app start and listens only on `127.0.0.1:8790`.
 
@@ -166,13 +152,26 @@ The app holds the latest `AnalyzedFrame`, its decoded `ui.Image` and the `Timeli
 
 ## 7. Planned review and dual-camera design
 
-These are requirements FR-25 to FR-27 and checkpoints M4–M9 / F7–F10; none of this is built yet.
+These are requirements FR-25 to FR-32 and checkpoints M4–M9 / F7–F10; none of this is built yet.
+
+![PickleBud data flow: camera frames through reader threads, court and ball inference, tracking, event merge, and the Flutter timeline](images/architecture/picklebud_data_flow.png)
+
+[SVG](images/architecture/picklebud_data_flow.svg)
 
 **Flagged timeframe.** Normal play only emits the existing bounce or exit event with a timestamp and frame index. The app already places those as yellow and red markers on its time-scaled timeline (`TimelineMarkerLog`); that marker is the flag. Opening a review uses a window around the selected marker's timestamp (candidate: ±1–2 s, configurable) to decide which locally stored frames to read. This adds no inference to the live loop. The frame buffer that can serve those frames is M4 in `IMPLEMENTATION.md`.
 
 **Human-triggered zoom.** Only when the referee explicitly opens a zoomed review: read full-resolution frames from the flagged window, optionally undistort, denoise, apply CLAHE local contrast, sharpen and upscale, crop around the ball position, and draw the court boundary once homography exists. Present the original beside the enhanced view and label the enhancement. No ML super-resolution and no automated in/out result.
 
-**Two cameras.** The sidecar manages two captures with ids (for example `A` and `B`). Connecting and switching identify the active camera; only that capture is decoded and analyzed, and switching resets its ball track. Every frame header, event and timeline marker carries `camera_id`, so a merged timeline shows which camera raised the flag. Simultaneous dual-stream analysis and stereo geometry are out of scope for this slice.
+**Two cameras.** Front and back cameras cover each other's blind spots (FR-27 to FR-32, C-9, NFR-8, NFR-11). This is not built yet.
+
+Foundation: the sidecar keeps two captures open, each with a `camera_id` (for example `front` and `back`). `POST /video/connect` takes a `camera_id` so connecting one camera does not drop the other. Each camera has its own four-corner calibration, its own ball tracker, and its own reader thread that keeps the latest frame. All `cv2` reads, including those for `/live/preview` and `/live/frames`, run off the asyncio event loop (this is also the rest of GitHub issue #4). Every frame header, stream socket, event and timeline marker carries `camera_id`.
+
+Two analysis modes, chosen from the active ONNX provider (FR-32), with a config override:
+
+- **Analyze both** (default when the provider is a GPU: CUDA, DirectML, CoreML or ROCm, per NFR-10). Both cameras' frames go through the ball and court models every tick, batched as 2 where possible.
+- **Auto-switch** (fallback when on CPU, or when set by config). The front camera is primary. Inference switches to the back camera after N consecutive ball misses on the active camera (default about 3–5, configurable). While on the secondary, the sidecar checks the primary every ~5th frame and switches back when it sees the ball. Only inference is switched; both cameras keep being read. On a switch, a replay buffer of the last 0.5–1 s of the new camera's frames is run through the model to fill the gap. Optional court-zone handover can use each camera's calibration to switch before the ball enters the active camera's blind spot.
+
+Events seen by both cameras are merged: a bounce or exit flagged twice is kept once, using the higher-confidence detection. Expected cost is about 1.2× for auto-switch, about 2× for analyze-both on CPU, and roughly 1.3× for analyze-both on GPU; these figures are estimates only (NFR-8). Stereo triangulation remains out of scope.
 
 ## 8. Decisions and open items
 
@@ -180,5 +179,5 @@ These are requirements FR-25 to FR-27 and checkpoints M4–M9 / F7–F10; none o
 - **Calibration gate.** `/live/frames` refuses to start before four corners are confirmed; `/live/preview` exists so a camera can be aimed first.
 - **No rewinding.** Snapshot and analysis start from the source's current position; the earlier "replay from the bookmark" flow is not built.
 - **Zoom and enhancement are review-only.** A normal run only flags events; nothing zooms, enhances or rules automatically. Enhancement is classical OpenCV only.
-- **Two cameras are switchable, not simultaneous.** One active capture is analyzed at a time and every event is tagged with a camera id.
-- Open: homography units, frame retention and eviction, still frame vs. clip for review, review window length, enhancement settings, second-camera mounting and calibration, minimum hardware, and first packaging target. These are tracked in `REQUIREMENTS.md` section 13.
+- **Two cameras cover each other's blind spots.** Analyze both is the default on GPU; auto-switch is the CPU or config fallback. Every event is tagged with a camera id, and duplicates across cameras are merged.
+- Open: homography units, frame retention and eviction, still frame vs. clip for review, review window length, enhancement settings, minimum hardware, and first packaging target. These are tracked in `REQUIREMENTS.md` section 13. Second-camera mounting (front and back) and per-camera corner calibration are decided under FR-27.

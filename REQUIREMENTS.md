@@ -45,7 +45,7 @@ Give a referee a desktop tool that calibrates a court once, streams annotated li
 - Homography to real-world court dimensions and court-line overlay on a zoomed crop.
 - Frame ring buffer with retention/eviction and on-demand bounce re-analysis.
 - A review window around a flagged timeframe, with classical OpenCV preprocessing/enhancement and a zoomed crop (FR-25, FR-26).
-- A second camera with a switchable active source (FR-27).
+- Two cameras (front and back) that cover each other's blind spots, with analyze-both on GPU and auto-switch on CPU (FR-27 to FR-32).
 - Scoring, bookmarks that open a review screen, match persistence and history.
 - Firebase Auth / Firestore integration and cloud storage of video or frames.
 - Packaging the sidecar into a single installable desktop application.
@@ -90,7 +90,12 @@ Give a referee a desktop tool that calibrates a court once, streams annotated li
 - FR-24 **(planned)**: Scoreboard, bookmark tap to open review, match completion, and a Firestore-backed match history list and detail view.
 
 ### 6.6 Multiple cameras
-- FR-27 **(planned)**: Support two cameras with a **switchable active source**. The sidecar manages both captures, analyzes one at a time, and tags every frame, event and timeline marker with a `camera_id`. The app offers a camera selector so the referee can switch which camera is being analyzed. Simultaneous dual-stream analysis and stereo triangulation are out of scope for this slice.
+- FR-27 **(planned)**: Support two cameras, front and back, that cover each other's blind spots. The sidecar manages both captures at once. `POST /video/connect` accepts a `camera_id` so a second camera can be connected without dropping the first. Each camera has its own four-corner calibration and its own ball tracker. Every frame header, stream socket, event and timeline marker carries a `camera_id`. Each camera is read in its own thread that keeps the latest frame; all `cv2` reads run off the asyncio event loop (NFR-11). The app lets the referee connect and identify the front and back cameras, shows which analysis mode is in use, and shows which camera raised each flag. Stereo triangulation is out of scope.
+- FR-28 **(planned)**: Default analysis mode is **analyze both**, used when the active ONNX provider is a GPU (CUDA, DirectML, CoreML or ROCm, per NFR-10). Both cameras' frames go through the ball and court models every tick, batched as 2 where possible.
+- FR-29 **(planned)**: Fallback analysis mode is **auto-switch**, used when the sidecar is on CPU or when set by config. The front camera is primary. Inference switches to the back camera after N consecutive ball misses on the active camera (default about 3–5, configurable). While on the secondary, the sidecar checks the primary every ~5th frame and switches back when it sees the ball. Both cameras are always read; only inference is switched. Optional court-zone handover: use each camera's calibration to switch before the ball enters the active camera's blind spot.
+- FR-30 **(planned)**: On an auto-switch, run a replay buffer — the last 0.5–1 s of the newly active camera's frames — through the model to fill the gap.
+- FR-31 **(planned)**: Merge events across cameras. If both cameras flag the same bounce or exit, keep the higher-confidence one and drop the duplicate.
+- FR-32 **(planned)**: The sidecar chooses the analysis mode from the active ONNX provider: analyze both when that provider is a GPU, and auto-switch when it is CPU. Config can override the choice.
 
 ## 7. Technical requirements
 
@@ -104,7 +109,7 @@ Give a referee a desktop tool that calibrates a court once, streams annotated li
 | C-6 | Desktop targets | `windows/`, `macos/` and `linux/` platform folders exist; app is written as a desktop layout |
 | C-7 | Automated tests | `pytest` for the sidecar, `flutter analyze` and `flutter test` for the client |
 | C-8 | No automated adjudication | Events are bookmarks; every ruling is entered by the referee; zoom and enhancement run only on explicit request |
-| C-9 | Two cameras | Switchable active source with `camera_id` on frames and events (FR-27); one camera analyzed at a time |
+| C-9 | Two cameras | Front and back cameras covering each other's blind spots; `camera_id` on connect, frames and events; per-camera calibration; analysis mode chosen by the ONNX provider (FR-27 to FR-32) |
 
 ## 8. Screens and UI surfaces
 
@@ -114,7 +119,7 @@ There is one screen today: `VideoFeedPage`, set as `MaterialApp.home`.
 2. Court calibration mode — snapshot with four draggable corner handles, swapped into the viewport (built).
 3. Incomplete-court dialog — offered when fewer than four corners are detected (built).
 4. Dispute review screen with original and enhanced zoomed crop, boundary overlay and ruling entry (planned, FR-18 to FR-20, FR-26).
-5. Camera selector for the active camera (planned, FR-27).
+5. Connect and identify front and back cameras, and show the active analysis mode and which camera raised each flag (planned, FR-27, FR-32).
 6. Match history list and detail (planned, FR-24).
 
 No named routes or `Navigator.push` calls exist; the planned screens will need navigation added.
@@ -124,7 +129,7 @@ No named routes or `Navigator.push` calls exist; the planned screens will need n
 - The current build stores no personal data in the cloud. Video files and sample clips stay on the local disk; the sidecar binds only to localhost.
 - Frames sent over WebSocket stay on the local machine; the client keeps the latest decoded frame in memory only.
 - No analytics, accounts, telemetry or third-party backend is configured. There are no Firebase dependencies or configuration files in the app.
-- A second camera would keep both camera feeds local too; switching the active camera must not upload or share footage from either one.
+- A second camera would keep both camera feeds local too; neither analysis mode may upload or share footage from either camera.
 - If FR-23 to FR-24 are built, match and ruling data becomes persisted: collect only teams, scores, timestamps and rulings, keep video and frames on local disk, and document retention and deletion before enabling sync.
 - Sample videos tracked in the repo are test fixtures, not user footage.
 
@@ -145,7 +150,7 @@ No named routes or `Navigator.push` calls exist; the planned screens will need n
 - NFR-5: Stream fps is configurable by query parameter and clamped (preview up to 60, analysis up to 30).
 - NFR-6 (planned): Local frame retention must be bounded so a long match or tournament day cannot fill the disk.
 - NFR-7 (planned): Enhancement uses classical OpenCV operations only, adds no model dependency, and is invoked only from an explicit zoomed review request.
-- NFR-8 (planned): With two cameras, only the active one is analyzed at a time so compute cost stays close to the single-camera case.
+- NFR-8 (planned): Two-camera compute cost is kept in check by the analysis mode. Auto-switch is expected to cost about 1.2× a single camera (both streams are decoded; only one runs inference, plus a periodic primary check and replay). Analyze-both is expected to cost about 2× on CPU and roughly 1.3× on GPU when frames are batched as 2. These figures are estimates only and must be checked on target hardware.
 - NFR-9: Released ONNX models are explicitly versioned and selectable by environment variable; the file inventory, hashes and defaults are recorded in the model manifest.
 - NFR-10: The sidecar uses a GPU ONNX execution provider when one is available on the machine, and falls back to CPU otherwise.
 - NFR-11 **(planned)**: Model quality is judged on a held-out real-footage test set that is never used in training: at least 10 clips from different courts, lighting, camera angles and times of day, a few hundred labelled frames, and about 50 bounces with the owner's replay in/out call. Training gates, as project rules of thumb rather than an official standard, are court validation mAP50 of 0.90 or higher, and ball validation mAP50 of 0.70 to 0.80 or higher, with recall prioritised. Details are in `MODELS.md`.
@@ -153,6 +158,7 @@ No named routes or `Navigator.push` calls exist; the planned screens will need n
 - NFR-13 **(planned)**: On frames where the ball is actually visible, recall is at least 90% and precision is at least 90%. Tracking covers short gaps of a few frames (`MODELS.md`).
 - NFR-14 **(planned)**: At least 95% of held-out bounce calls agree with the owner's replay judgment. Calls within about 5 cm of a line are flagged "close" rather than stated with certainty. The 5 cm band needs the planned homography (FR-10). This is an evaluation target only; the product still does not make an automated ruling (`MODELS.md`, C-8).
 - NFR-15 **(planned)**: Inference stays smooth in real time on GPU, and remains usable on the CPU fallback (`MODELS.md`, NFR-10).
+- NFR-11 (planned): Each connected camera has its own capture and reader thread that keeps the latest frame. All `cv2` reads, including those for `/live/preview` and `/live/frames`, run off the asyncio event loop.
 
 ## 12. Known constraints and risks
 
@@ -161,9 +167,9 @@ No named routes or `Navigator.push` calls exist; the planned screens will need n
 - Court geometry is handled in pixels. Without a homography, boundary distance is a pixel distance scaled by the top/bottom edge length, not a physical measurement.
 - A bounce is inferred from a vertical velocity flip. It can be missed when the ball is occluded longer than the coasting window, or when motion is mostly horizontal.
 - The two sample videos (`server/sample.mp4`, `server/sample2.mp4`) are local fixtures ignored by git; the tests need `sample.mp4` on disk.
-- The sidecar holds one active capture at a time; connecting a new source releases the previous one.
+- The sidecar currently holds one active capture at a time; connecting a new source releases the previous one. FR-27 changes this to two concurrent captures.
 - The app's sample-chip file paths and the integration test path were written for an older directory name and need updating after the monorepo move.
-- Two cameras share the same inference resources. Switching the active source resets tracking for that camera; both feeds stay local.
+- Two cameras stay local. Each keeps its own ball tracker across a switch. Expected cost is about 1.2× for auto-switch, about 2× for analyze-both on CPU, and roughly 1.3× for analyze-both on GPU; these figures are estimates only (NFR-8).
 
 ## 13. Open questions
 
@@ -174,7 +180,6 @@ No named routes or `Navigator.push` calls exist; the planned screens will need n
 - Minimum target hardware. A GPU is optional: the sidecar uses one when a compatible execution provider is installed, and falls back to CPU otherwise (NFR-10).
 - Which desktop OS to package first (FR-9 packaging item).
 - Exact review window length around a flagged timeframe (FR-25) and which enhancement settings to expose (FR-26).
-- How the second camera is mounted and whether its frames share the same corner calibration (FR-27).
 
 ## 14. Change log
 
@@ -184,6 +189,7 @@ Newest first.
 - Owner set training and real-task accuracy goals for both models. Added NFR-11 to NFR-15 and `MODELS.md` for dataset, Roboflow preprocessing, Colab augmentation, inference cutoffs and the held-out test. Results cells in `MODELS.md` are left TBD until measured.
 
 ### 2026-12-02
+- Owner replaced the manual one-at-a-time two-camera plan: front and back cameras cover each other's blind spots. Default mode is analyze both when the ONNX provider is a GPU; auto-switch (front primary, miss-based handover, replay buffer, optional court-zone hint) is the CPU or config fallback. Updated FR-27, C-9 and NFR-8; added FR-28 to FR-32 and NFR-11.
 - Owner approved GPU inference: added NFR-10. The sidecar uses a GPU ONNX execution provider when one is available and falls back to CPU otherwise.
 
 ### 2026-11-30

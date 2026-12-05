@@ -55,6 +55,16 @@ curl -s -X POST http://127.0.0.1:8790/video/disconnect
 
 Connecting or disconnecting resets the ball track and clears court confirmation.
 
+### Two cameras (planned)
+
+Front and back cameras (FR-27 to FR-32) are not built yet. The planned contract:
+
+- `POST /video/connect` accepts a `camera_id` (for example `front` or `back`) so both captures can stay open. Connecting one camera must not drop the other.
+- `/video/status`, `/live/preview` and `/live/frames` headers, and every event, include `camera_id`.
+- All `cv2` reads run in a per-camera reader thread off the event loop, including `/live/preview` and `/live/frames`.
+- Analysis mode is chosen from the active ONNX provider: **analyze both** on GPU (both frames go through the models every tick, batched as 2 where possible) and **auto-switch** on CPU or when set by config (front is primary; inference switches after consecutive misses, with a short replay buffer).
+- Events seen by both cameras are merged; the higher-confidence detection is kept.
+
 ## 2. Raw preview
 
 `WS /live/preview?fps=N` works as soon as a source is connected; no calibration needed and no inference is run. The default `fps` is 10, capped at 60 and paced to the source fps.
