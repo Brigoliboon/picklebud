@@ -61,7 +61,8 @@ picklebud/
 ├── application/pickleball/    # Flutter desktop client
 │   ├── lib/                   # app shell, core clients, setup UI, feed page
 │   └── test/                  # unit, widget and live integration tests
-├── docs/                      # design, local setup, API and user guides
+├── docs/                      # design, local setup, API, user guides and model versioning
+├── MODELS.md                  # training, preprocessing and accuracy goals
 ├── REQUIREMENTS.md            # what to build (FR / C / NFR ids)
 ├── IMPLEMENTATION.md          # build order, checkpoints and progress log
 ├── CHANGELOG.md               # notable changes
@@ -108,7 +109,8 @@ The Flutter integration test needs a running sidecar and currently uses a sample
 | [LOCAL_DEV.md](docs/LOCAL_DEV.md) | Set up the sidecar and app, run the tests, known environment issues |
 | [API_GUIDE.md](docs/API_GUIDE.md) | `curl` examples for every REST route and the frame-stream protocol |
 | [USER_GUIDE.md](docs/USER_GUIDE.md) | Referee guide to sources, calibration, preview, live feed and timeline |
-| [MODELS.md](docs/MODELS.md) | ONNX model versions, how to switch them, and how to add a new export |
+| [docs/MODELS.md](docs/MODELS.md) | ONNX model versions, how to switch them, and how to add a new export |
+| [MODELS.md](MODELS.md) | Training, preprocessing, augmentation and accuracy goals for both models |
 | [REQUIREMENTS.md](REQUIREMENTS.md) | Requirements, scope, privacy and open questions |
 | [IMPLEMENTATION.md](IMPLEMENTATION.md) | Checkpoints and progress |
 | [CHANGELOG.md](CHANGELOG.md) | Notable changes |
