@@ -69,4 +69,4 @@ A bounce bookmark means "look here". A bounce just inside or just outside the li
 - A bounce is inferred from a vertical direction change. Fast horizontal shots or long occlusions can be missed.
 - There is no scoring, bookmark-to-review screen, zoomed crop, match history or saved rulings yet. Those are listed as planned in `REQUIREMENTS.md`.
 - When zoomed review is built, it will only open on an explicit request from you. A normal run only leaves the yellow/red flag on the timeline; no frame is automatically enhanced or enlarged.
-- Two-camera support is planned as a switchable active camera: one camera is analyzed at a time, and each flag will record which camera raised it.
+- Two-camera support is planned: front and back cameras cover each other's blind spots. On a GPU both are analyzed at once; on CPU the sidecar auto-switches inference, with the front camera as primary. Each flag will record which camera raised it.

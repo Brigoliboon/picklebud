@@ -47,7 +47,7 @@ Commit messages, if commits are requested: conventional prefixes (`feat:`, `fix:
 - `/live/frames` stays gated on confirmed court corners; `/live/preview` stays raw and ungated.
 - Sends keep the 5-second timeout and inference stays off the event loop.
 - Never add an automated in/out result to an API response or UI. `in_bounds_estimate` stays null or omitted.
-- When FR-25 to FR-27 are built, flags carry a review timeframe and `camera_id`; the zoom and enhancement path is invoked only from an explicit review request.
+- When FR-25 to FR-32 are built, flags carry a review timeframe and `camera_id`. Two-camera analysis uses both cameras on GPU (the default) and auto-switch on CPU. The zoom and enhancement path is invoked only from an explicit review request.
 
 ## App rules
 
