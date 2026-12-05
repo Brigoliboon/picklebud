@@ -1,6 +1,6 @@
 # PickleBud: Requirements
 
-Desktop referee-assist application for pickleball. This file is the source of truth for **what** to build. `IMPLEMENTATION.md` tracks the order and progress; `docs/DESIGN.md` explains how it is built.
+Desktop referee-assist application for pickleball. This file is the source of truth for **what** to build. `IMPLEMENTATION.md` tracks the order and progress; `docs/DESIGN.md` explains how it is built; `MODELS.md` covers training, preprocessing and accuracy goals for the two ONNX models.
 
 Status markers: **(built)** is present in the code at the repo snapshot of 2026-10-02; **(partial)** has code but a gap; **(planned)** is a requirement with no code yet.
 
@@ -148,6 +148,11 @@ No named routes or `Navigator.push` calls exist; the planned screens will need n
 - NFR-8 (planned): With two cameras, only the active one is analyzed at a time so compute cost stays close to the single-camera case.
 - NFR-9: Released ONNX models are explicitly versioned and selectable by environment variable; the file inventory, hashes and defaults are recorded in the model manifest.
 - NFR-10: The sidecar uses a GPU ONNX execution provider when one is available on the machine, and falls back to CPU otherwise.
+- NFR-11 **(planned)**: Model quality is judged on a held-out real-footage test set that is never used in training: at least 10 clips from different courts, lighting, camera angles and times of day, a few hundred labelled frames, and about 50 bounces with the owner's replay in/out call. Training gates, as project rules of thumb rather than an official standard, are court validation mAP50 of 0.90 or higher, and ball validation mAP50 of 0.70 to 0.80 or higher, with recall prioritised. Details are in `MODELS.md`.
+- NFR-12 **(planned)**: On that held-out set, all four court corners are found in at least 98% of frames, each within about 10 px at 1080p (`MODELS.md`).
+- NFR-13 **(planned)**: On frames where the ball is actually visible, recall is at least 90% and precision is at least 90%. Tracking covers short gaps of a few frames (`MODELS.md`).
+- NFR-14 **(planned)**: At least 95% of held-out bounce calls agree with the owner's replay judgment. Calls within about 5 cm of a line are flagged "close" rather than stated with certainty. The 5 cm band needs the planned homography (FR-10). This is an evaluation target only; the product still does not make an automated ruling (`MODELS.md`, C-8).
+- NFR-15 **(planned)**: Inference stays smooth in real time on GPU, and remains usable on the CPU fallback (`MODELS.md`, NFR-10).
 
 ## 12. Known constraints and risks
 
@@ -174,6 +179,9 @@ No named routes or `Navigator.push` calls exist; the planned screens will need n
 ## 14. Change log
 
 Newest first.
+
+### 2026-12-06
+- Owner set training and real-task accuracy goals for both models. Added NFR-11 to NFR-15 and `MODELS.md` for dataset, Roboflow preprocessing, Colab augmentation, inference cutoffs and the held-out test. Results cells in `MODELS.md` are left TBD until measured.
 
 ### 2026-12-02
 - Owner approved GPU inference: added NFR-10. The sidecar uses a GPU ONNX execution provider when one is available and falls back to CPU otherwise.
